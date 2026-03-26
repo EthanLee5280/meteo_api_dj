@@ -1,0 +1,514 @@
+{% extends 'base.html' %}
+
+{% block title %}气象监测地图 - 气象监测系统{% endblock %}
+
+{% block extra_css %}
+<style>
+    body {
+        margin: 0;
+        padding: 0;
+    }
+    
+    #map {
+        position: absolute;
+        top: 56px;
+        bottom: 0;
+        width: 100%;
+    }
+    
+    .alert-sidebar {
+        position: absolute;
+        top: 76px;
+        left: 20px;
+        width: 320px;
+        max-height: calc(100vh - 100px);
+        background: rgba(255, 255, 255, 0.95);
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        z-index: 1000;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+    }
+    
+    .alert-sidebar-header {
+        padding: 15px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border-radius: 8px 8px 0 0;
+    }
+    
+    .alert-sidebar-header h5 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+    }
+    
+    .alert-sidebar-header small {
+        opacity: 0.9;
+    }
+    
+    .alert-list {
+        overflow-y: auto;
+        max-height: calc(100vh - 200px);
+        padding: 10px;
+    }
+    
+    .alert-item {
+        padding: 12px;
+        margin-bottom: 10px;
+        background: #f8f9fa;
+        border-radius: 6px;
+        border-left: 4px solid #ddd;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+    
+    .alert-item:hover {
+        background: #e9ecef;
+        transform: translateX(5px);
+    }
+    
+    .alert-item.red {
+        border-left-color: #dc3545;
+    }
+    
+    .alert-item.orange {
+        border-left-color: #fd7e14;
+    }
+    
+    .alert-item.yellow {
+        border-left-color: #ffc107;
+    }
+    
+    .alert-item.blue {
+        border-left-color: #0d6efd;
+    }
+    
+    .alert-item.highlighted {
+        background: #fff3cd;
+        box-shadow: 0 0 0 2px #ffc107;
+    }
+    
+    .alert-item-name {
+        font-weight: 600;
+        font-size: 14px;
+        color: #333;
+        margin-bottom: 4px;
+    }
+    
+    .alert-item-info {
+        font-size: 12px;
+        color: #666;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    
+    .alert-level-badge {
+        padding: 2px 8px;
+        border-radius: 12px;
+        font-size: 11px;
+        font-weight: 500;
+    }
+    
+    .alert-level-badge.red {
+        background: #dc3545;
+        color: white;
+    }
+    
+    .alert-level-badge.orange {
+        background: #fd7e14;
+        color: white;
+    }
+    
+    .alert-level-badge.yellow {
+        background: #ffc107;
+        color: #333;
+    }
+    
+    .alert-level-badge.blue {
+        background: #0d6efd;
+        color: white;
+    }
+    
+    .no-alerts {
+        text-align: center;
+        padding: 30px;
+        color: #999;
+    }
+    
+    /* Map Popup Styles */
+    .maplibregl-popup-content {
+        padding: 15px;
+        border-radius: 8px;
+        max-width: 300px;
+    }
+    
+    .popup-title {
+        font-size: 16px;
+        font-weight: 600;
+        margin-bottom: 10px;
+        padding-bottom: 8px;
+        border-bottom: 2px solid #eee;
+    }
+    
+    .popup-row {
+        display: flex;
+        margin-bottom: 6px;
+        font-size: 13px;
+    }
+    
+    .popup-label {
+        color: #666;
+        min-width: 70px;
+    }
+    
+    .popup-value {
+        color: #333;
+        font-weight: 500;
+    }
+    
+    .popup-description {
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid #eee;
+        font-size: 13px;
+        color: #555;
+        line-height: 1.5;
+    }
+    
+    /* Legend */
+    .map-legend {
+        position: absolute;
+        bottom: 30px;
+        right: 20px;
+        background: rgba(255, 255, 255, 0.95);
+        padding: 15px;
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        z-index: 1000;
+    }
+    
+    .map-legend h6 {
+        margin: 0 0 10px 0;
+        font-size: 14px;
+        font-weight: 600;
+    }
+    
+    .legend-item {
+        display: flex;
+        align-items: center;
+        margin-bottom: 8px;
+        font-size: 13px;
+    }
+    
+    .legend-dot {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        margin-right: 8px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Alert Sidebar -->
+<div class="alert-sidebar">
+    <div class="alert-sidebar-header">
+        <h5>今日气象预警</h5>
+        <small id="alertCount">加载中...</small>
+    </div>
+    <div class="alert-list" id="alertList">
+        <div class="no-alerts">加载中...</div>
+    </div>
+</div>
+
+<!-- Map Legend -->
+<div class="map-legend">
+    <h6>预警等级</h6>
+    <div class="legend-item">
+        <div class="legend-dot" style="background: #ff0000;"></div>
+        <span>红色预警</span>
+    </div>
+    <div class="legend-item">
+        <div class="legend-dot" style="background: #ff8800;"></div>
+        <span>橙色预警</span>
+    </div>
+    <div class="legend-item">
+        <div class="legend-dot" style="background: #ffcc00;"></div>
+        <span>黄色预警</span>
+    </div>
+    <div class="legend-item">
+        <div class="legend-dot" style="background: #0088ff;"></div>
+        <span>蓝色预警</span>
+    </div>
+</div>
+
+<!-- Map Container -->
+<div id="map"></div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let map;
+let markers = [];
+let alertsData = [];
+let highlightedMarker = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    initMap();
+    loadTodayAlerts();
+});
+
+function initMap() {
+    // 初始化MapLibre地图
+    map = new maplibregl.Map({
+        container: 'map',
+        style: {
+            version: 8,
+            sources: {
+                'osm': {
+                    type: 'raster',
+                    tiles: [
+                        'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        'https://b.tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        'https://c.tile.openstreetmap.org/{z}/{x}/{y}.png'
+                    ],
+                    tileSize: 256,
+                    attribution: '&copy; OpenStreetMap contributors'
+                }
+            },
+            layers: [
+                {
+                    id: 'osm-layer',
+                    type: 'raster',
+                    source: 'osm',
+                    minzoom: 0,
+                    maxzoom: 22
+                }
+            ]
+        },
+        center: [105, 35],
+        zoom: 3
+    });
+    
+    // 添加导航控件
+    map.addControl(new maplibregl.NavigationControl(), 'top-right');
+    
+    // 地图加载完成后添加标记
+    map.on('load', function() {
+        console.log('Map loaded');
+    });
+}
+
+function loadTodayAlerts() {
+    fetch('/api/alerts/today/')
+        .then(response => response.json())
+        .then(data => {
+            alertsData = data;
+            renderAlertList(data);
+            renderMapMarkers(data);
+            document.getElementById('alertCount').textContent = `共 ${data.length} 条预警`;
+        })
+        .catch(error => {
+            console.error('Error loading alerts:', error);
+            document.getElementById('alertList').innerHTML = '<div class="no-alerts">加载失败</div>';
+            document.getElementById('alertCount').textContent = '加载失败';
+        });
+}
+
+function renderAlertList(alerts) {
+    const listContainer = document.getElementById('alertList');
+    
+    if (alerts.length === 0) {
+        listContainer.innerHTML = '<div class="no-alerts">今日暂无预警</div>';
+        return;
+    }
+    
+    listContainer.innerHTML = '';
+    alerts.forEach(alert => {
+        const item = document.createElement('div');
+        item.className = `alert-item ${alert.alert_level}`;
+        item.dataset.id = alert.id;
+        item.innerHTML = `
+            <div class="alert-item-name">${alert.alert_name}</div>
+            <div class="alert-item-info">
+                <span>${alert.location}</span>
+                <span class="alert-level-badge ${alert.alert_level}">${alert.level_display}</span>
+            </div>
+        `;
+        item.addEventListener('click', () => onAlertItemClick(alert.id));
+        listContainer.appendChild(item);
+    });
+}
+
+function renderMapMarkers(alerts) {
+    // 清除现有标记
+    markers.forEach(marker => marker.remove());
+    markers = [];
+    
+    alerts.forEach(alert => {
+        const color = alert.level_color;
+        
+        // 创建自定义HTML元素作为标记
+        const el = document.createElement('div');
+        el.className = 'custom-marker';
+        el.style.width = '20px';
+        el.style.height = '20px';
+        el.style.backgroundColor = color;
+        el.style.borderRadius = '50%';
+        el.style.border = '3px solid white';
+        el.style.boxShadow = '0 2px 4px rgba(0,0,0,0.3)';
+        el.style.cursor = 'pointer';
+        el.dataset.id = alert.id;
+        
+        // 创建标记
+        const marker = new maplibregl.Marker({
+            element: el,
+            anchor: 'center'
+        })
+            .setLngLat([alert.longitude, alert.latitude])
+            .addTo(map);
+        
+        // 点击标记显示Popup
+        el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            showPopup(alert, marker);
+            highlightAlertItem(alert.id);
+        });
+        
+        marker.alertId = alert.id;
+        markers.push(marker);
+    });
+}
+
+function showPopup(alert, marker) {
+    // 关闭所有现有的popup
+    const popups = document.querySelectorAll('.maplibregl-popup');
+    popups.forEach(popup => popup.remove());
+    
+    const popupContent = `
+        <div class="popup-title">${alert.alert_name}</div>
+        <div class="popup-row">
+            <span class="popup-label">预警类型:</span>
+            <span class="popup-value">${alert.type_display}</span>
+        </div>
+        <div class="popup-row">
+            <span class="popup-label">预警等级:</span>
+            <span class="popup-value" style="color: ${alert.level_color}; font-weight: bold;">${alert.level_display}</span>
+        </div>
+        <div class="popup-row">
+            <span class="popup-label">预警地点:</span>
+            <span class="popup-value">${alert.location}</span>
+        </div>
+        <div class="popup-row">
+            <span class="popup-label">预警时间:</span>
+            <span class="popup-value">${formatDateTime(alert.alert_time)}</span>
+        </div>
+        <div class="popup-row">
+            <span class="popup-label">发布单位:</span>
+            <span class="popup-value">${alert.publisher}</span>
+        </div>
+        <div class="popup-row">
+            <span class="popup-label">坐标:</span>
+            <span class="popup-value">${alert.longitude.toFixed(4)}, ${alert.latitude.toFixed(4)}</span>
+        </div>
+        <div class="popup-description">
+            <strong>预警描述:</strong><br>
+            ${alert.alert_description}
+        </div>
+    `;
+    
+    new maplibregl.Popup({
+        closeButton: true,
+        closeOnClick: false,
+        offset: 25
+    })
+        .setLngLat([alert.longitude, alert.latitude])
+        .setHTML(popupContent)
+        .addTo(map);
+}
+
+function onAlertItemClick(alertId) {
+    const alert = alertsData.find(a => a.id === alertId);
+    if (!alert) return;
+    
+    // 高亮列表项
+    highlightAlertItem(alertId);
+    
+    // 找到对应的标记并显示popup
+    const marker = markers.find(m => m.alertId === alertId);
+    if (marker) {
+        // 移动地图到该位置
+        map.flyTo({
+            center: [alert.longitude, alert.latitude],
+            zoom: 8,
+            duration: 1000
+        });
+        
+        // 显示popup
+        setTimeout(() => {
+            showPopup(alert, marker);
+        }, 1000);
+        
+        // 高亮标记
+        highlightMarker(marker);
+    }
+}
+
+function highlightAlertItem(alertId) {
+    // 移除所有高亮
+    document.querySelectorAll('.alert-item').forEach(item => {
+        item.classList.remove('highlighted');
+    });
+    
+    // 高亮当前项
+    const item = document.querySelector(`.alert-item[data-id="${alertId}"]`);
+    if (item) {
+        item.classList.add('highlighted');
+        item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+}
+
+function highlightMarker(marker) {
+    // 恢复之前高亮的标记
+    if (highlightedMarker) {
+        const el = highlightedMarker.getElement();
+        el.style.width = '20px';
+        el.style.height = '20px';
+        el.style.zIndex = '1';
+    }
+    
+    // 高亮当前标记
+    const el = marker.getElement();
+    el.style.width = '30px';
+    el.style.height = '30px';
+    el.style.zIndex = '100';
+    el.style.transition = 'all 0.3s ease';
+    
+    highlightedMarker = marker;
+    
+    // 3秒后恢复
+    setTimeout(() => {
+        if (highlightedMarker === marker) {
+            el.style.width = '20px';
+            el.style.height = '20px';
+            el.style.zIndex = '1';
+            highlightedMarker = null;
+        }
+    }, 3000);
+}
+
+function formatDateTime(dateTimeStr) {
+    const date = new Date(dateTimeStr);
+    return date.toLocaleString('zh-CN', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+    });
+}
+</script>
+{% endblock %}
